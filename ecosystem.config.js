@@ -7,7 +7,7 @@ module.exports = {
       exec_mode: "cluster",
       instances: 2,
       autorestart: true,
-      max_memory_restart: "500M",
+      max_memory_restart: "300M",
       kill_timeout: 15 * 60 * 1000,
       listen_timeout: 15 * 60 * 1000,
       source_map_support: false,
@@ -21,7 +21,7 @@ module.exports = {
       exec_mode: "fork",
       instances: 1, // scale to 2-3: Kafka splits the partitions between instances
       autorestart: true,
-      max_memory_restart: "400M",
+      max_memory_restart: "250M",
       kill_timeout: 10 * 1000, // short: lets consumers leave the group cleanly
       source_map_support: false,
       env: { NODE_ENV: "development" },
@@ -38,7 +38,7 @@ module.exports = {
       exec_mode: "fork",
       instances: 1,
       autorestart: true,
-      max_memory_restart: "600M",
+      max_memory_restart: "250M",
       kill_timeout: 15 * 60 * 1000,
       listen_timeout: 15 * 60 * 1000,
       source_map_support: false,
