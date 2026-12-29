@@ -203,4 +203,117 @@ jobs:
               exit 1
             fi
 
+            # 13. Configure Nginx and TLS
+
+            printf '%s\n' "== Configuring Nginx for api.ibexride.com =="
+
+            sudo apt-get update
+            sudo apt-get install -y nginx certbot
+
+            sudo mkdir -p /var/www/html
+            sudo rm -f /etc/nginx/sites-enabled/default
+            sudo grep -RIl 'api.omnishare.ai' \
+              /etc/nginx/sites-enabled /etc/nginx/sites-available \
+              /etc/nginx/conf.d 2>/dev/null | \
+              xargs -r sudo rm -f
+
+            cat > /tmp/backend-nginx-http.conf <<'NGINX'
+            server {
+                listen 80;
+                listen [::]:80;
+                server_name api.ibexride.com;
+
+                location /.well-known/acme-challenge/ {
+                    root /var/www/html;
+                }
+
+                location / {
+                    return 301 https://api.ibexride.com$request_uri;
+                }
+            }
+            NGINX
+
+            sudo install -m 644 /tmp/backend-nginx-http.conf \
+              /etc/nginx/sites-available/backend.conf
+            sudo ln -sfn /etc/nginx/sites-available/backend.conf \
+              /etc/nginx/sites-enabled/backend.conf
+            sudo nginx -t
+            sudo systemctl reload nginx
+
+            if [ ! -f /etc/letsencrypt/live/api.ibexride.com/fullchain.pem ]; then
+              sudo certbot certonly \
+                --webroot \
+                --webroot-path /var/www/html \
+                --domain api.ibexride.com \
+                --non-interactive \
+                --agree-tos \
+                --register-unsafely-without-email
+            fi
+
+            cat > /tmp/backend-nginx.conf <<'NGINX'
+            server {
+                listen 80;
+                listen [::]:80;
+                server_name api.ibexride.com;
+
+                location /.well-known/acme-challenge/ {
+                    root /var/www/html;
+                }
+
+                location / {
+                    return 301 https://api.ibexride.com$request_uri;
+                }
+            }
+
+            server {
+                listen 443 ssl;
+                listen [::]:443 ssl;
+                server_name api.ibexride.com;
+
+                ssl_certificate /etc/letsencrypt/live/api.ibexride.com/fullchain.pem;
+                ssl_certificate_key /etc/letsencrypt/live/api.ibexride.com/privkey.pem;
+                ssl_protocols TLSv1.2 TLSv1.3;
+                ssl_ciphers HIGH:!aNULL:!MD5;
+
+                client_max_body_size 1000M;
+                client_body_timeout 600s;
+                client_header_timeout 600s;
+                keepalive_timeout 600s;
+                send_timeout 600s;
+
+                proxy_buffering off;
+                proxy_request_buffering off;
+
+                location / {
+                    proxy_pass http://127.0.0.1:8000;
+                    proxy_http_version 1.1;
+
+                    proxy_set_header Upgrade $http_upgrade;
+                    proxy_set_header Connection "upgrade";
+                    proxy_set_header Host $host;
+                    proxy_set_header X-Real-IP $remote_addr;
+                    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto $scheme;
+
+                    proxy_connect_timeout 600s;
+                    proxy_send_timeout 600s;
+                    proxy_read_timeout 600s;
+                }
+            }
+            NGINX
+
+            sudo install -m 644 /tmp/backend-nginx.conf \
+              /etc/nginx/sites-available/backend.conf
+            sudo nginx -t
+            sudo systemctl reload nginx
+            rm -f /tmp/backend-nginx-http.conf /tmp/backend-nginx.conf
+
+            if ! curl -fsS --retry 5 --retry-delay 3 \
+              --retry-connrefused https://api.ibexride.com; then
+
+              echo "HTTPS health check failed"
+              sudo nginx -T
+              exit 1
+            fi
+
             echo "== Deployment complete =="
