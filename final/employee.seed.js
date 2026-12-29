@@ -148,15 +148,8 @@ async function main() {
       `${employees.length} employees...`,
   )
 
-  console.log('')
 
-  // --------------------------------------------------
-  // 1. Departments + Areas
-  // --------------------------------------------------
-  //
-  // These don't depend on each other.
-  // So they can be inserted together.
-  //
+ 
 
   await Promise.all([
     bulkUpsert(
