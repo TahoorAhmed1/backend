@@ -10,12 +10,7 @@ const path = require("path");
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
 
-// ============================================================
-// CONFIG
-// ============================================================
-// data.json already has real ids and fully-resolved FKs (vendorId,
-// driverId) plus already-mapped enum values — no name/seedId lookups,
-// no fuzzy shift/status mapping needed here.
+
 const DATA_PATH = path.join(__dirname, "driver.data.json");
 const QR_DIR = path.join(__dirname, "..", "qrcodes", "drivers");
 const DRIVER_EMAIL_DOMAIN = "ibex.com";
@@ -23,30 +18,7 @@ const DEFAULT_DRIVER_PASSWORD = "12345678";
 
 const q = (name) => `"${name}"`;
 
-/**
- * Bulk INSERT ... ON CONFLICT (id) DO UPDATE in a single round trip.
- * Every row already carries its final `id`, so upserting on the primary
- * key keeps re-runs of the seed idempotent against the same JSON.
- *
- * createdAt/updatedAt are NOT NULL with no DB-level default on these
- * tables (only Prisma Client sets them, and this is a raw query) — so
- * they're always supplied explicitly here: now() on insert for both,
- * and updatedAt refreshed to now() again on conflict. createdAt is
- * intentionally left out of the UPDATE SET so it never gets clobbered
- * on an existing row.
- *
- * IMPORTANT: ON CONFLICT (id) ONLY protects against `id` collisions.
- * If the table has OTHER @unique columns (e.g. Driver.name/phone/
- * licenseNumber/cnic, Vehicle.vehicleNumber/driverId), a collision on
- * one of those — either within the batch itself, or against a
- * DIFFERENT id already in the DB — is NOT caught by this ON CONFLICT
- * clause. Postgres will throw 23505 and the raw multi-row INSERT fails
- * as a whole. Callers with such columns must either de-dupe the batch
- * before calling this (see dedupeUniqueField / dedupeVehicleNumber),
- * or wrap the call in a safe per-row fallback (see
- * bulkUpsertDriversSafely / bulkUpsertVehiclesSafely) so one bad row
- * can't take down the entire batch.
- */
+
 async function bulkUpsert(table, columns, rows, { conflictCol = "id", touchUpdatedAt = true } = {}) {
   if (!rows.length) return;
 
